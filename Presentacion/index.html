@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mini - Sistema de Productos (Todo en 1)</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8;--glass:rgba(255,255,255,0.04)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;color:#e6eef8;background:linear-gradient(180deg,#071028 0%,#071a31 100%);-webkit-font-smoothing:antialiased}
+    .wrap{max-width:980px;margin:32px auto;padding:24px}
+    header{display:flex;gap:16px;align-items:center}
+    header img{width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid rgba(255,255,255,0.06);box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+    header h1{margin:0;font-size:20px}
+    header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:20px;margin-top:22px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:12px;box-shadow:0 6px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+
+    form label{display:block;font-weight:600;margin:10px 0 6px;font-size:13px}
+    input[type=text],input[type=number]{width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    .row{display:flex;gap:10px}
+    button{padding:10px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:600}
+    .primary{background:linear-gradient(90deg,var(--accent),#4f46e5);color:white}
+    .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+    .result{margin-top:14px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:14px}
+    .small{font-size:13px;color:var(--muted)}
+
+    .products{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+    .prod{display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));border:1px solid rgba(255,255,255,0.03)}
+    .prod .meta{display:flex;gap:12px;align-items:center}
+    .prod .meta .dot{width:42px;height:42px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.03);font-weight:700}
+    .prod .actions button{margin-left:8px}
+
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+
+    @media(max-width:880px){.grid{grid-template-columns:1fr;}.wrap{padding:16px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <!-- Imagen subida por el usuario: la ruta local se incluye tal cual -->
+      <img src="/mnt/data/53681a4c-2425-458b-855d-3b487028e859.png" alt="Logo">
+      <div>
+        <h1>Mini - Sistema de Productos (todo en 1)</h1>
+        <p class="small">Interfaz bonita, guardar en LocalStorage, listar, editar y eliminar. IVA fijo 15%.</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h3>Agregar / Editar producto</h3>
+        <form id="form">
+          <label for="nombre">Nombre del producto</label>
+          <input id="nombre" type="text" placeholder="Ej: Cafetera" required>
+
+          <label for="precio">Precio (USD)</label>
+          <input id="precio" type="number" step="0.01" placeholder="Ej: 45.00" required>
+
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <button id="guardar" class="primary" type="submit">Guardar</button>
+            <button id="limpiar" type="button" class="ghost">Limpiar</button>
+          </div>
+
+          <div id="preview" class="result" style="display:none"></div>
+        </form>
+
+        <div class="small" style="margin-top:12px">Consejo: Puedes editar un producto desde la lista; los cambios se guardan en LocalStorage del navegador.</div>
+      </section>
+
+      <aside class="card">
+        <h3>Productos</h3>
+        <div id="lista" class="products"></div>
+
+        <div style="display:flex;gap:8px;margin-top:12px;justify-content:space-between">
+          <div class="small">Total productos: <span id="count">0</span></div>
+          <div><button id="vaciar" class="ghost" type="button">Vaciar lista</button></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer>Diseñado con ❤️ — Exporta o copia el HTML para usarlo donde quieras.</footer>
+  </div>
+
+  <script>
+    // Lógica todo-en-uno: manejo de productos + cálculo IVA
+    const IVA = 0.15;
+    const LS_KEY = 'mini_productos_v1';
+
+    const form = document.getElementById('form');
+    const nombreEl = document.getElementById('nombre');
+    const precioEl = document.getElementById('precio');
+    const preview = document.getElementById('preview');
+    const listaEl = document.getElementById('lista');
+    const countEl = document.getElementById('count');
+    const vaciarBtn = document.getElementById('vaciar');
+    const limpiarBtn = document.getElementById('limpiar');
+
+    let productos = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+    let editId = null;
+
+    function guardarLS() { localStorage.setItem(LS_KEY, JSON.stringify(productos)); }
+
+    function calcular(precio){
+      const subtotal = Number(precio);
+      const iva = +(subtotal * IVA).toFixed(2);
+      const total = +(subtotal + iva).toFixed(2);
+      return { subtotal, iva, total };
+    }
+
+    function renderLista(){
+      listaEl.innerHTML = '';
+      productos.forEach((p, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'prod';
+
+        const meta = document.createElement('div'); meta.className='meta';
+        const dot = document.createElement('div'); dot.className='dot'; dot.textContent = p.nombre.charAt(0).toUpperCase();
+        const txt = document.createElement('div'); txt.innerHTML = `<strong>${p.nombre}</strong><div class="small">Precio: $${Number(p.precio).toFixed(2)} — Total: $${Number(p.total).toFixed(2)}</div>`;
+        meta.appendChild(dot); meta.appendChild(txt);
+
+        const actions = document.createElement('div'); actions.className='actions';
+        const edit = document.createElement('button'); edit.className='ghost'; edit.textContent='Editar';
+        const del = document.createElement('button'); del.className='ghost'; del.textContent='Eliminar';
+
+        edit.onclick = ()=>{ cargarParaEditar(idx); };
+        del.onclick = ()=>{ if(confirm('Eliminar este producto?')){ productos.splice(idx,1); guardarLS(); renderLista(); } };
+
+        actions.appendChild(edit); actions.appendChild(del);
+
+        div.appendChild(meta); div.appendChild(actions);
+        listaEl.appendChild(div);
+      });
+      countEl.textContent = productos.length;
+    }
+
+    function cargarParaEditar(idx){
+      const p = productos[idx];
+      nombreEl.value = p.nombre;
+      precioEl.value = p.precio;
+      editId = idx;
+      actualizarPreview();
+    }
+
+    function actualizarPreview(){
+      const n = nombreEl.value.trim();
+      const pr = parseFloat(precioEl.value);
+      if(!n || isNaN(pr)) { preview.style.display='none'; return; }
+      const r = calcular(pr);
+      preview.style.display='block';
+      preview.innerHTML = `<strong>${n}</strong><br>Subtotal: $${r.subtotal.toFixed(2)}<br>IVA (15%): $${r.iva.toFixed(2)}<br><strong>Total: $${r.total.toFixed(2)}</strong>`;
+    }
+
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const nombre = nombreEl.value.trim();
+      const precio = parseFloat(precioEl.value);
+      if(!nombre || isNaN(precio)) { alert('Ingresa datos válidos'); return; }
+      const r = calcular(precio);
+      const item = { nombre, precio: +precio.toFixed(2), subtotal: r.subtotal, iva: r.iva, total: r.total, createdAt: new Date().toISOString() };
+
+      if(editId !== null){ productos[editId] = item; editId = null; }
+      else productos.push(item);
+
+      guardarLS(); renderLista(); form.reset(); preview.style.display='none';
+    });
+
+    limpiarBtn.addEventListener('click', ()=>{ form.reset(); preview.style.display='none'; editId = null; });
+    vaciarBtn.addEventListener('click', ()=>{ if(confirm('Vaciar todos los productos?')){ productos=[]; guardarLS(); renderLista(); } });
+
+    nombreEl.addEventListener('input', actualizarPreview);
+    precioEl.addEventListener('input', actualizarPreview);
+
+    // init
+    renderLista();
+  </script>
+</body>
+</html>
