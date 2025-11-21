@@ -82,5 +82,4 @@ npm start
 
 ---
 ## 🚀  Localizacion;
-[```bash
-](http://localhost:3000)
+http://localhost:3000
